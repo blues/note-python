@@ -697,7 +697,7 @@ def temp(card, minutes=None, status=None, stop=None, sync=None):
         minutes (int): If specified, creates a templated `_temp.qo` Notefile that records the Notecard's temperature at the specified interval in minutes. If the Notecard detects a BME280 or ENS210 sensor on its I2C bus, or a BME280 connected to its AUX pins using card.aux track mode, each Note uses the sensor's temperature instead and includes humidity readings. Notes from BME280 sensors also include pressure readings.
         status (str): Overrides `minutes` with a voltage-variable value. For example: `"usb:15;high:30;normal:60;720"`. See Voltage-Variable Sync Behavior for more information on configuring these values.
         stop (bool): If set to `true`, the Notecard will stop logging the temperature value at the interval specified with the `minutes` parameter (see above).
-        sync (bool): If set to `true`, the Notecard will immediately sync any pending `_temp.qo` Notes created with the `minutes` parameter (see above).
+        sync (bool): If set to `true`, the Notecard will sync each time it adds a `_temp.qo` Note. Send it in the same request as `minutes` or `status` (see above).
 
     Returns:
         dict: The result of the Notecard request.
