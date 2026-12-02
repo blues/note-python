@@ -28,6 +28,14 @@ or
 pip3 install note-python
 ```
 
+On Linux and macOS, `import notecard` also requires the `python-periphery`
+package, even when you use Serial, and `note-python` doesn't install it.
+Serial ports need `pyserial`:
+
+```bash
+pip install python-periphery pyserial
+```
+
 For use with MicroPython or CircuitPython, copy the contents of the `notecard`
 directory into the `lib/notecard` directory of your device.
 
@@ -126,10 +134,43 @@ rsp = hub.set(nCard, product=productUID, mode="continuous", sync=True)
 print(rsp) # {}
 ```
 
+## Using with AI coding agents
+
+[AGENTS.md](AGENTS.md) tells AI coding agents how to use this library: setup,
+the common requests, and mistakes to avoid. Agents don't read a dependency's
+instruction files on their own, so add this line to your project's `AGENTS.md`:
+
+    Before writing code that uses Notecard, follow @<path>/AGENTS.md
+
+`pip` installs the file at `site-packages/notecard/AGENTS.md`. Print the
+directory with:
+
+    python -c "import notecard, os; print(os.path.dirname(notecard.__file__))"
+
+With an editable install (`pip install -e`), that prints the `notecard` folder
+of your clone, which has no copy of the file; point the line at the clone's
+root `AGENTS.md` instead.
+
+A virtual environment in your project, such as `.venv`, keeps the path inside
+the project, for example `@.venv/lib/python3.12/site-packages/notecard/AGENTS.md`.
+The path includes the Python version, so update it when you change versions.
+A path outside your project makes Claude Code ask once for approval.
+
+Put a backslash before each space in the path: an unescaped space ends the
+path, and Claude Code skips a path it can't find without saying so.
+
+Claude Code loads the file when the session starts. Codex, Cursor and GitHub
+Copilot see the line as an instruction to read the file. If your project also
+has a `CLAUDE.md`, Claude Code reads it instead of `AGENTS.md`, so make sure it
+contains the line `@AGENTS.md`.
+
+For Notecard API docs and request validation, also connect the
+[Blues Expert MCP](https://dev.blues.io/tools-and-sdks/generative-ai-tools/blues-expert-mcp/).
+
 ## Documentation
 
 The documentation for this library can be found
-[here](https://dev.blues.io/tools-and-sdks/python-library/).
+[here](https://dev.blues.io/tools-and-sdks/firmware-libraries/python-library/).
 
 ## Examples
 
