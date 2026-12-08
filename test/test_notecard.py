@@ -145,6 +145,31 @@ class TestNotecard:
 
         assert not error
 
+    @pytest.mark.parametrize(
+        'rsp_bytes',
+        [
+            # Only a newline, as seen when the host and Notecard are out of
+            # sync.
+            b'\r\n',
+            # Truncated JSON.
+            b'{"crc":"0000:\r\n',
+            # Bytes that aren't valid UTF-8.
+            b'\xff\xfe{}\r\n',
+            # Valid JSON, but not an object.
+            b'[]\r\n',
+            b'17\r\n',
+            # A crc field that isn't "<sequence number>:<CRC>".
+            b'{"crc":"0000A3A6BF43"}\r\n',
+            b'{"crc":17}\r\n',
+        ]
+    )
+    def test_crc_error_returns_error_if_response_is_corrupted(self, rsp_bytes):
+        card = notecard.Notecard()
+
+        error = card._crc_error(rsp_bytes)
+
+        assert error
+
     # Transaction tests.
     def arrange_transaction_test(self):
         card = notecard.Notecard()
@@ -265,6 +290,20 @@ class TestNotecard:
 
         assert card._transact.call_count == \
                notecard.CARD_TRANSACTION_RETRIES
+
+    def test_transaction_retries_on_corrupted_response(
+            self, arrange_transaction_test):
+        card = arrange_transaction_test()
+        # Use the real CRC check, so that the corrupted response reaches it.
+        card._crc_error = notecard.Notecard._crc_error.__get__(card)
+        card._transact.side_effect = [
+            b'\r\n', b'{"crc":"0000:A3A6BF43"}\r\n']
+        req = {"req": "hub.status"}
+
+        rsp = card.Transaction(req)
+
+        assert rsp == {"crc": "0000:A3A6BF43"}
+        assert card._transact.call_count == 2
 
     def test_transaction_retries_on_failure_to_parse_json_response(
             self, arrange_transaction_test):
