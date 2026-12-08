@@ -14,7 +14,7 @@ filelock = "==4.3.3"
 [dev-packages]
 python-periphery = "==2.4.2"
 pyserial = "==3.5"
-pyyaml = "==6.0.3"
+pyyaml = "==6.0.4"
 flake8 = "==7.3.0"
 pytest = "==9.1.1"
 pydocstyle = "==6.3.0"
