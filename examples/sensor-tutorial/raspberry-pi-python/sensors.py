@@ -24,9 +24,15 @@ productUID = "com.[your-company].[your-product]"
 use_uart = True
 card = None
 
+# On a Notecarrier Pi, the Pi's UART is connected to Notecard's AUX serial
+# port, which runs at 115200 baud (turn the SERIAL TXRX switch ON). Use
+# "/dev/ttyAMA0" on a Raspberry Pi 5, or "/dev/serial0" on earlier models.
+uart_port = "/dev/ttyAMA0"
+uart_baud = 115200
+
 # Configure the serial connection to the Notecard
 if use_uart:
-    serial = serial.Serial('/dev/ttyS0', 9600)
+    serial = serial.Serial(uart_port, uart_baud)
     card = notecard.OpenSerial(serial, debug=True)
 else:
     port = I2C("/dev/i2c-1")
