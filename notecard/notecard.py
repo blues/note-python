@@ -153,8 +153,23 @@ class Notecard:
         return req_string_w_crc
 
     def _crc_error(self, rsp_bytes):
-        """Check the CRC in a Notecard response."""
-        rsp_json = json.loads(rsp_bytes)
+        """Check the CRC in a Notecard response.
+
+        A response too corrupted to check, such as one that isn't a JSON
+        object, also counts as a CRC error, so that the request is retried.
+        """
+        try:
+            rsp_json = json.loads(rsp_bytes)
+        except ValueError:
+            # Includes invalid UTF-8, which raises a ValueError subclass.
+            if self._debug:
+                print('Response from Notecard is not valid JSON.')
+            return True
+        if not isinstance(rsp_json, dict):
+            if self._debug:
+                print('Response from Notecard is not a JSON object.')
+            return True
+
         if 'crc' not in rsp_json:
             # If there's not a 'crc' field in the response, it's only an error
             # if the Notecard supports CRC.
@@ -168,7 +183,12 @@ class Notecard:
         # the decoding process. When re-encoded, the string representation is
         # also truncated, and so the CRC will be computed over a different
         # string than was originally sent, resulting in a CRC error.
-        seq_number, crc = rsp_json['crc'].split(':')
+        try:
+            seq_number, crc = rsp_json['crc'].split(':')
+        except (AttributeError, ValueError):
+            if self._debug:
+                print(f'Received CRC field "{rsp_json["crc"]}" is malformed.')
+            return True
 
         # Convert the received CRC and sequence number to integers for later
         # comparison.
