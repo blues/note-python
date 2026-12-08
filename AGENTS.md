@@ -38,6 +38,9 @@ nCard = notecard.OpenI2C(I2C("/dev/i2c-1"), 0, 0)  # 0, 0: address 0x17, default
 # Serial: Notecard's main UART, fixed at 9600 (pyserial)
 # import serial
 # nCard = notecard.OpenSerial(serial.Serial("/dev/serial0", 9600))  # macOS: "/dev/tty.usbmodemNOTE1", Windows: "COM4"
+
+# Serial on a Notecarrier Pi: Notecard's AUX port, at 115200 (SERIAL TXRX switch ON)
+# nCard = notecard.OpenSerial(serial.Serial("/dev/ttyAMA0", 115200))  # Raspberry Pi 4 and earlier: "/dev/serial0"
 ```
 
 Pass `debug=True` to either call to print the JSON traffic. On MicroPython and

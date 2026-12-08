@@ -17,6 +17,12 @@ productUID = "com.your-company.your-project"
 # Choose either UART or I2C for Notecard
 use_uart = True
 
+# On a Notecarrier Pi, the Pi's UART is connected to Notecard's AUX serial
+# port, which runs at 115200 baud (turn the SERIAL TXRX switch ON). Use
+# "/dev/ttyAMA0" on a Raspberry Pi 5, or "/dev/serial0" on earlier models.
+uart_port = "/dev/ttyAMA0"
+uart_baud = 115200
+
 if sys.implementation.name != 'cpython':
     raise Exception("Please run this example in a \
                     Raspberry Pi or CPython environment.")
@@ -87,7 +93,7 @@ def main():
     print("Opening port...")
     try:
         if use_uart:
-            port = serial.Serial("/dev/serial0", 9600)
+            port = serial.Serial(uart_port, uart_baud)
         else:
             port = I2C("/dev/i2c-1")
     except Exception as exception:
