@@ -469,11 +469,73 @@ class TestI2C:
         with pytest.raises(Exception, match='Failed to acquire I2C lock.'):
             card.lock()
 
-    # unlock tests.
-    def test_unlock_calls_unlock_fn(self, arrange_test):
+    def test_lock_is_reentrant(self, arrange_test):
         card = arrange_test(mock_locking=False)
+        card.lock_fn = MagicMock(return_value=True)
         card.unlock_fn = MagicMock()
+
+        card.lock()
+        card.lock()
+        card.unlock()
+
+        card.lock_fn.assert_called_once()
+        card.unlock_fn.assert_not_called()
 
         card.unlock()
 
+        card.unlock_fn.assert_called_once()
+
+    # unlock tests.
+    def test_unlock_calls_unlock_fn(self, arrange_test):
+        card = arrange_test(mock_locking=False)
+        card.lock_fn = MagicMock(return_value=True)
+        card.unlock_fn = MagicMock()
+
+        card.lock()
+        card.unlock()
+
         card.unlock_fn.assert_called()
+
+    def test_unlock_does_nothing_if_lock_failed(self, arrange_test):
+        card = arrange_test(mock_locking=False)
+        card.lock_fn = MagicMock(return_value=False)
+        card.unlock_fn = MagicMock()
+
+        with pytest.raises(Exception, match='Failed to acquire I2C lock.'):
+            card.lock()
+        card.unlock()
+
+        card.unlock_fn.assert_not_called()
+
+    def test_transaction_retries_after_transfer_error_with_bus_lock(
+            self, arrange_test):
+        # CircuitPython's busio.I2C.try_lock() isn't reentrant. Transaction()
+        # holds the lock when a failed transfer makes it call Reset(), which
+        # locks again, so the retry must not fail to acquire the lock.
+        card = arrange_test(mock_locking=False)
+        bus = {'locked': False}
+
+        def try_lock():
+            if bus['locked']:
+                return False
+            bus['locked'] = True
+            return True
+
+        def unlock():
+            bus['locked'] = False
+
+        card.lock_fn = try_lock
+        card.unlock_fn = unlock
+        card._write = MagicMock()
+        card._read = MagicMock(return_value=(0, b'\r\n'))
+        card._transact = MagicMock(side_effect=[
+            Exception('Timed out while querying Notecard for available data.'),
+            b'{"version":"notecard-11.4.1"}\r\n'])
+
+        with patch('notecard.notecard.has_timed_out',
+                   side_effect=BooleanToggle(False)):
+            rsp = card.Transaction({'req': 'card.version'})
+
+        assert rsp == {'version': 'notecard-11.4.1'}
+        assert card._transact.call_count == 2
+        assert not bus['locked']
