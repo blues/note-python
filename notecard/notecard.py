@@ -883,7 +883,16 @@ class OpenI2C(Notecard):
         self.i2c.writeto_then_readfrom(self.addr, initiate_read_msg, read_buf)
 
     def lock(self):
-        """Lock access to the I2C bus."""
+        """Lock access to the I2C bus.
+
+        The lock is reentrant: Transaction() holds it when it calls Reset()
+        after a failed transfer, and Reset() locks again. Only the outermost
+        lock() takes the bus lock, and only the matching unlock() releases it.
+        """
+        if self._lock_depth > 0:
+            self._lock_depth += 1
+            return
+
         retries = 5
         while retries != 0:
             if self.lock_fn():
@@ -896,9 +905,17 @@ class OpenI2C(Notecard):
         if retries == 0:
             raise Exception('Failed to acquire I2C lock.')
 
+        self._lock_depth = 1
+
     def unlock(self):
         """Unlock access to the I2C bus."""
-        self.unlock_fn()
+        if self._lock_depth == 0:
+            # lock() failed, so there's nothing to release.
+            return
+
+        self._lock_depth -= 1
+        if self._lock_depth == 0:
+            self.unlock_fn()
 
     def _i2c_no_op_try_lock(*args, **kwargs):
         """No-op lock function."""
@@ -915,6 +932,7 @@ class OpenI2C(Notecard):
         self._user_agent['req_port'] = address
 
         self.i2c = i2c
+        self._lock_depth = 0
 
         if use_i2c_lock:
             self.lock_fn = self.i2c.try_lock
