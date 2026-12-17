@@ -26,9 +26,9 @@ def add(card, binary=None, body=None, file=None, full=None, key=None, limit=None
         limit (bool): If set to `true`, the Note will not be created if Notecard is in a penalty box.
         live (bool): If `true`, bypasses saving the Note to flash on the Notecard. Required to be set to `true` if also using `"binary":true`.
         max (int): Defines the maximum number of queued Notes permitted in the specified Notefile (`"file"`). Any Notes added after this value will be rejected. When used with `"sync":true`, a sync will be triggered when the number of pending Notes matches the `max` value.
-        note (str): If the Notefile has a `.db/.dbs/.dbx` extension, specifies a unique Note ID. If `note` string is `"?"`, then a random unique Note ID is generated and returned as `{"note":"xxx"}`. If this argument is provided for a `.qo` Notefile, an error is returned.
+        note (str): A unique Note ID. Required when the Notefile has a `.db/.dbs/.dbx` extension. If `note` string is `"?"`, then a random unique Note ID is generated and returned as `{"note":"xxx"}`. If this argument is provided for a `.qo`/`.qos` Notefile, an error is returned.
         payload (str): A base64-encoded binary payload. A Note must have either a `body` or a `payload`, and can have both. Payloads are limited to 256 bytes, except in outbound Notefiles (`.qo`/`.qos`) that have a Note template.
-        sync (bool): Set to `true` to sync immediately. Only applies to outgoing Notecard requests, and only guarantees syncing the specified Notefile. Auto-syncing incoming Notes from Notehub is set on the Notecard with `{"req": "hub.set", "mode":"continuous", "sync": true}`.
+        sync (bool): Set to `true` to sync immediately. Only applies to outgoing Notecard requests, and only guarantees syncing the specified Notefile. Auto-syncing incoming Notes from Notehub is set on the Notecard with `{"req": "hub.set", "mode": "live"}`, or with `{"req": "hub.set", "mode": "continuous", "sync": true}` on firmware versions before v11.5.1.
         verify (bool): If set to `true`, the Notefile is written to flash immediately, rather than being cached in RAM and written to flash later, so the Note survives a sudden power loss or restart before it syncs. Use it only for Notes you can't afford to lose, since frequent flash writes add time, power use, and flash wear.
 
     Returns:
@@ -75,7 +75,7 @@ def changes(card, file, delete=None, deleted=None, max=None, reset=None, start=N
         reset (bool): `true` to reset a change tracker.
         start (bool): `true` to reset the tracker to the beginning.
         stop (bool): `true` to delete the tracker.
-        tracker (str): The change tracker ID. This value is developer-defined and can be used across both the `note.changes` and `file.changes` requests.
+        tracker (str): The change tracker ID. This value is developer-defined and can be used across both the `note.changes` and `file.changes` requests. Trackers can't be used with outbound queue (`.qo`/`.qos`) Notefiles.
 
     Returns:
         dict: The result of the Notecard request.
@@ -106,7 +106,7 @@ def delete(card, file, note, verify=None):
 
     Args:
         card (Notecard): The current Notecard object.
-        file (str): The Notefile from which to delete a Note. Must be a Notefile with a `.db` or `.dbx` extension.
+        file (str): The Notefile from which to delete a Note. Must be a Notefile with a `.db`, `.dbs`, or `.dbx` extension.
         note (str): The Note ID of the Note to delete.
         verify (bool): If set to `true`, the Notefile is written to flash immediately, rather than being cached in RAM and written to flash later, so the deletion survives a sudden power loss or restart. Use it only for deletions you can't afford to lose, since frequent flash writes add time, power use, and flash wear.
 
@@ -132,8 +132,8 @@ def get(card, decrypt=None, delete=None, deleted=None, file=None, note=None):
         decrypt (bool): `true` to decrypt encrypted inbound Notefiles. Notefile decryption is not supported on Notecard for LoRa.
         delete (bool): `true` to delete the Note after retrieving it.
         deleted (bool): `true` to allow retrieval of a deleted Note.
-        file (str): The Notefile name must end in `.qi` (for plaintext transport), `.qis` (for encrypted transport), `.db` or `.dbx` (for local-only DB Notefiles).
-        note (str): If the Notefile has a `.db` or `.dbx` extension, specifies a unique Note ID. Not applicable to `.qi` Notefiles.
+        file (str): The Notefile name must end in `.qi` (for plaintext transport), `.qis` (for encrypted transport), `.db`/`.dbs` (for DB Notefiles), or `.dbx` (for local-only DB Notefiles).
+        note (str): If the Notefile has a `.db`, `.dbs`, or `.dbx` extension, specifies a unique Note ID. Not applicable to `.qi` Notefiles.
 
     Returns:
         dict: The result of the Notecard request.
@@ -163,7 +163,7 @@ def template(card, file, body=None, delete=None, format=None, length=None, port=
         file (str): The name of the Notefile to which the template will be applied.
         format (str): By default all Note templates automatically include metadata, including a timestamp for when the Note was created, various fields about a device's location, as well as a timestamp for when the device's location was determined. By providing a `format` of `"compact"` you tell the Notecard to omit this additional metadata to save on storage and bandwidth. The use of `format: "compact"` is required for Notecard for LoRa and a Notecard paired with Starnote. When using `"compact"` templates, you may include the following keywords in your template to add in fields that would otherwise be omitted: `_lat`, `_lon`, `_ltime`, `_time`. See Creating Compact Templates to learn more.
         length (int): The maximum length of a `payload` (in bytes) that can be sent in Notes for the template Notefile. As of v3.2.1 `length` is not required, and payloads can be added to any template-based Note without specifying the payload length.
-        port (int): This argument is required on Notecard for LoRa and a Notecard paired with Starnote, but ignored on all other Notecards. A port is a unique integer in the range 1–100, where each unique number represents one Notefile. This argument allows the Notecard to send a numerical reference to the Notefile over the air, rather than the full Notefile name. The port you provide is also used in the "frame port" field on LoRaWAN gateways.
+        port (int): This argument is required on Notecard for LoRa and a Notecard paired with Starnote, and optional on other Notecards. Using `port` requires a `format` of `"compact"`. A port is a unique integer in the range 1–100, where each unique number represents one Notefile. This argument allows the Notecard to send a numerical reference to the Notefile over the air, rather than the full Notefile name. The port you provide is also used in the "frame port" field on LoRaWAN gateways.
         verify (bool): If `true`, returns the current template set on a given Notefile.
 
     Returns:
@@ -189,7 +189,7 @@ def template(card, file, body=None, delete=None, format=None, length=None, port=
 
 @validate_card_object
 def update(card, file, note, body=None, payload=None, sync=None, verify=None):
-    """Update a Note in a DB Notefile by its ID, replacing the existing `body` and/or `payload`.
+    """Update a Note in a DB Notefile by its ID, replacing the existing `body` and `payload`. If the Note doesn't exist, it's created.
 
     Args:
         card (Notecard): The current Notecard object.
