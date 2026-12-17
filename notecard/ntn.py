@@ -62,7 +62,7 @@ def reset(card):
 
 @validate_card_object
 def status(card):
-    """Display the current status of a Notecard's connection to a paired Starnote.
+    """Display the current status of a Notecard's connection to a paired Starnote or, on Notecard for Skylo, of its integrated satellite modem.
 
     Args:
         card (Notecard): The current Notecard object.

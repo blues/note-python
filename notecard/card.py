@@ -18,7 +18,7 @@ def attn(card, files=None, mode=None, off=None, on=None, payload=None, seconds=N
 
     Args:
         card (Notecard): The current Notecard object.
-        files (list): A list of Notefiles to watch for file-based interrupts.
+        files (list): A list of Notefiles to watch for file-based interrupts. Pass an empty array to watch all Notefiles.
         mode (str): A comma-separated list of one or more of the following keywords. Some keywords are only supported on certain types of Notecards.
         off (bool): When `true`, completely disables ATTN processing and sets the pin OFF. This setting is retained across device restarts.
         on (bool): When `true`, enables ATTN processing. This setting is retained across device restarts.
@@ -208,12 +208,13 @@ def binary(card, delete=None):
 
 
 @validate_card_object
-def carrier(card, mode=None):
+def carrier(card, mode=None, set=None):
     """Use the `AUX_CHARGING` pin on the Notecard edge connector to notify the Notecard that the pin is connected to a Notecarrier that supports charging, using open-drain. Once set, `{"charging":true}` will appear in a response if the Notecarrier is currently indicating that charging is in progress.
 
     Args:
         card (Notecard): The current Notecard object.
         mode (str): The `AUX_CHARGING` mode.
+        set (bool): Set to `true`, along with `"mode":"charging"`, if your Notecarrier or custom board drives `AUX_CHARGING` `HIGH` while charging. By default, Notecard expects the pin to be pulled `LOW` while charging. A `"mode":"charging"` request without `set` restores the default.
 
     Returns:
         dict: The result of the Notecard request.
@@ -221,6 +222,8 @@ def carrier(card, mode=None):
     req = {"req": "card.carrier"}
     if mode:
         req["mode"] = mode
+    if set is not None:
+        req["set"] = set
     return card.Transaction(req)
 
 
@@ -282,6 +285,41 @@ def dfu(card, mode=None, name=None, off=None, on=None, seconds=None, start=None,
         req["start"] = start
     if stop is not None:
         req["stop"] = stop
+    return card.Transaction(req)
+
+
+@validate_card_object
+def hibernate(card, charging=None, reset=None, seconds=None, set=None, usb=None, voff=None, von=None):
+    """Puts Notecard into hibernation, a minimum-power state that preserves the battery. While hibernating, Notecard keeps its modem off, doesn't sync, pauses GPS, motion, button, and logging activity, and holds its `ATTN` pin `LOW` so that a host powered through `ATTN` is off too. You can use it in one of two ways: - Manual: use `set` to hibernate now, and `reset` to stop. Manual hibernation ends if Notecard restarts. - Automatic: use `voff` and `von` to hibernate based on battery voltage. Notecard saves these settings, so they survive a restart. Notecard returns an error if you combine the two. Send the request with no arguments to read the current state. Notecard adds a Note to `_power.qo` each time it starts or stops hibernating.
+
+    Args:
+        card (Notecard): The current Notecard object.
+        charging (bool): When `set` is `true`, stop hibernating when the battery starts charging. Requires a `card.carrier` request with `"mode":"charging"`. Without it, Notecard can't detect charging.
+        reset (bool): Set to `true` to stop manual hibernation.
+        seconds (int): When using `voff`, how often Notecard checks the battery voltage, in seconds. Notecard wakes for each check, so a shorter interval uses more power. Notecard also checks whenever USB power or charging starts or stops. Set to `-1` to restore the default value.
+        set (bool): Set to `true` to hibernate now. Notecard hibernates until you send `reset`, a condition you chose with `usb` or `charging` is met, or Notecard restarts. If a condition you chose is already met, Notecard doesn't hibernate, and the `status` field of the response says why.
+        usb (bool): When `set` is `true`, stop hibernating when USB power is connected.
+        voff (float): The battery voltage below which Notecard hibernates automatically. Requires a `von` that is higher than `voff`. Set to `-1` to turn off automatic hibernation and clear `von`.
+        von (float): The battery voltage at or above which Notecard stops hibernating automatically. Requires `voff`. A gap between the two values keeps a battery that recovers slightly while Notecard hibernates from waking it too soon.
+
+    Returns:
+        dict: The result of the Notecard request.
+    """
+    req = {"req": "card.hibernate"}
+    if charging is not None:
+        req["charging"] = charging
+    if reset is not None:
+        req["reset"] = reset
+    if seconds is not None:
+        req["seconds"] = seconds
+    if set is not None:
+        req["set"] = set
+    if usb is not None:
+        req["usb"] = usb
+    if voff is not None:
+        req["voff"] = voff
+    if von is not None:
+        req["von"] = von
     return card.Transaction(req)
 
 
@@ -351,8 +389,8 @@ def locationMode(card, delete=None, lat=None, lon=None, max=None, minutes=None, 
         delete (bool): Set to `true` to delete the last known location stored in the Notecard.
         lat (float): When in periodic or continuous mode, providing this value enables ringfencing. The value you provide for this argument should be the latitude of the center of the ringfence, in degrees. When in fixed mode, the value you provide for this argument should be the latitude location of the device itself, in degrees.
         lon (float): When in periodic or continuous mode, providing this value enables ringfencing. The value you provide for this argument should be the longitude of the center of the ringfence, in degrees. When in fixed mode, the value you provide for this argument should be the longitude location of the device itself, in degrees.
-        max (int): Meters from a ringfence center. Used to enable ringfence location tracking. If `lat` and `lon` are omitted, the ringfence is centered on the Notecard's current location.
-        minutes (int): When ringfence is enabled, the debounce period in minutes for transitions across the ringfence boundary. The Notecard reports a transition the first time a GPS fix lands on the opposite side of the boundary from the previous one, then ignores further transitions for this many minutes.
+        max (int): Meters from a ringfence center. Used to enable ringfence location tracking. If `lat` and `lon` are omitted, the ringfence is centered on the Notecard's current location. Use a value larger than `15`, because Notecard only reports a crossing once a GPS fix is 15 meters past the boundary.
+        minutes (int): When ringfence is enabled, the minimum number of minutes between the immediate syncs that ringfence crossings trigger. Notecard adds a Note to `_track.qo` for every crossing, but if another crossing triggered a sync within this many minutes, the new Note waits for the next scheduled sync. This limit has no effect if you set `"sync":true` in a `card.location.track` request, which syncs every tracking Note immediately. On firmware versions before v11.5.1, this is a debounce period instead: after it reports a crossing, Notecard ignores further crossings for this many minutes.
         mode (str): Sets the location mode.
         seconds (int): When in `periodic` mode, location will be sampled at this interval, if the Notecard detects motion. If seconds is < 300, during periods of sustained movement the Notecard will leave its onboard GPS/GNSS on continuously to avoid powering the module on and off repeatedly.
         threshold (int): When in `periodic` mode, the number of motion events (registered by the built-in accelerometer) required to trigger GPS to turn on.
@@ -398,11 +436,12 @@ def location(card):
 
 
 @validate_card_object
-def locationTrack(card, file=None, heartbeat=None, hours=None, payload=None, start=None, stop=None, sync=None):
-    """Store location data in a Notefile at the `periodic` interval, or using a specified `heartbeat`. This request is only available when the `card.location.mode` request has been set to `periodic`—e.g. `{"req":"card.location.mode","mode":"periodic","seconds":300}`. If you want to track and transmit data simultaneously consider using an external GPS/GNSS module with the Notecard. If you connect a BME280 sensor on the I2C bus, Notecard will include a temperature, humidity, and pressure reading with each captured Note. If you connect an ENS210 sensor on the I2C bus, Notecard will include a temperature and humidity reading with each captured Note. Learn more in _track.qo.
+def locationTrack(card, alert=None, file=None, heartbeat=None, hours=None, payload=None, start=None, stop=None, sync=None):
+    """Store location data in a Notefile at the `periodic` interval, or using a specified `heartbeat`. As of v11.5.1, Notecard stores GPS/GNSS fixes only while the device is on a journey, which starts once GPS/GNSS confirms that the device moved. See How Journeys Start and End. This request is only available when the `card.location.mode` request has been set to `periodic`—e.g. `{"req":"card.location.mode","mode":"periodic","seconds":300}`. If you want to track and transmit data simultaneously consider using an external GPS/GNSS module with the Notecard. If you connect a BME280 sensor on the I2C bus, Notecard will include a temperature, humidity, and pressure reading with each captured Note. If you connect an ENS210 sensor on the I2C bus, Notecard will include a temperature and humidity reading with each captured Note. Learn more in _track.qo.
 
     Args:
         card (Notecard): The current Notecard object.
+        alert (bool): When `start` is `true`, set to `true` to perform an immediate sync to Notehub when a journey starts and when it ends. A journey starts once GPS confirms that the device moved. Unlike `sync`, this doesn't trigger an immediate sync for each tracking Note added while the journey is in progress. Those Notes wait for the next sync, such as the one when the journey ends.
         file (str): The Notefile in which to store tracked location data. See the `_track.qo` Notefile's documentation for details on the format of the data captured.
         heartbeat (bool): When `start` is `true`, set to `true` to capture a tracking Note on a fixed interval even when no motion has been detected. The interval is configured with the `hours` field below. A heartbeat Note records the Notecard's last-known location without activating GPS to obtain a new fix.
         hours (int): When `heartbeat` is `true`, the interval at which to capture a heartbeat tracking Note. A positive value sets the interval in hours (e.g. `2` captures a Note every two hours). To configure an interval shorter than one hour, pass a negative integer whose absolute value is the number of minutes (e.g. `-30` captures a Note every 30 minutes).
@@ -415,6 +454,8 @@ def locationTrack(card, file=None, heartbeat=None, hours=None, payload=None, sta
         dict: The result of the Notecard request.
     """
     req = {"req": "card.location.track"}
+    if alert is not None:
+        req["alert"] = alert
     if file:
         req["file"] = file
     if heartbeat is not None:
@@ -611,6 +652,29 @@ def power(card, hours=None, minutes=None, reset=None):
         req["minutes"] = minutes
     if reset is not None:
         req["reset"] = reset
+    return card.Transaction(req)
+
+
+@validate_card_object
+def powerNotify(card, mode=None, seconds=None, sync=None):
+    """Add a Note to `_power.qo` when a power source turns on or off, such as when someone unplugs a device. Send the request with no arguments to read the current settings and which power sources Notecard has confirmed are on.
+
+    Args:
+        card (Notecard): The current Notecard object.
+        mode (str): The power sources to monitor, as a comma-separated list of one or more of the values below (e.g. `"usb,charging"`). Each request with a `mode` replaces the previous list.
+        seconds (int): How long a power source must stay on or off, in seconds, before Notecard adds a Note. This keeps a loose connector or a charger that cycles on and off from adding many Notes. Whatever value you set, a power source must also have been in its previous state for at least two minutes. Set to `-1` to restore the default value.
+        sync (bool): Set to `true` to sync immediately when Notecard adds a Note for a power source that turned on or off. Notecard only reads `sync` when the request also has a `mode`, and a request with a `mode` but no `sync` turns immediate syncing off.
+
+    Returns:
+        dict: The result of the Notecard request.
+    """
+    req = {"req": "card.power.notify"}
+    if mode:
+        req["mode"] = mode
+    if seconds is not None:
+        req["seconds"] = seconds
+    if sync is not None:
+        req["sync"] = sync
     return card.Transaction(req)
 
 
